@@ -31,6 +31,12 @@ extern vec3_t v_origin;
 
 int iOnTrain[MAX_PLAYERS];
 
+// Player identity observations made by HUD_AddEntity and queried by Xash3D.
+static double g_z0h1xx3d_player_seen[MAX_PLAYERS + 1];
+static unsigned char g_z0h1xx3d_player_seen_valid[MAX_PLAYERS + 1];
+static double g_z0h1xx3d_client_time;
+
+
 /*
 ========================
 HUD_AddEntity
@@ -39,6 +45,15 @@ HUD_AddEntity
 */
 int DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *modelname )
 {
+	// Record identity when the engine passes a player entity into the client
+	// render list. ET_PLAYER is authoritative; ent->player is a compatibility
+	// fallback for engine variants that classify player entities differently.
+	if( ent && ent->index > 0 && ent->index <= MAX_PLAYERS &&
+		( type == ET_PLAYER || ent->player ))
+	{
+		g_z0h1xx3d_player_seen[ent->index] = g_z0h1xx3d_client_time;\n\t\tg_z0h1xx3d_player_seen_valid[ent->index] = 1;
+	}
+
 	switch ( type )
 	{
 	case ET_NORMAL:
@@ -71,6 +86,22 @@ int DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *mode
 	}
 
 	return 1;
+}
+
+// Called by HUD_Frame so the entity hook and engine query share one clock.
+void HUD_BeginEntityFrame( double time )
+{
+	g_z0h1xx3d_client_time = time;
+}
+
+// Optional Xash3D client export. Returns true only for player entities observed
+// by HUD_AddEntity recently; it does not infer identity from world coordinates.
+extern "C" int DLLEXPORT HUD_IsPlayerEntity( int playerIndex )
+{
+	if( playerIndex < 1 || playerIndex > MAX_PLAYERS )
+		return 0;
+	return g_z0h1xx3d_player_seen_valid[playerIndex] &&\n\t\t( g_z0h1xx3d_client_time - g_z0h1xx3d_player_seen[playerIndex] ) >= 0.0 &&
+		( g_z0h1xx3d_client_time - g_z0h1xx3d_player_seen[playerIndex] ) <= 0.25;
 }
 
 /*
