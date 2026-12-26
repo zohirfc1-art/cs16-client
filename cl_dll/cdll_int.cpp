@@ -346,8 +346,6 @@ Called by engine every frame that client .dll is loaded
 
 void DLLEXPORT HUD_Frame( double time )
 {
-	extern void HUD_BeginEntityFrame( double time );
-	HUD_BeginEntityFrame( time );
 #ifdef _CS16CLIENT_ENABLE_GSRC_SUPPORT
 	gEngfuncs.VGui_ViewportPaintBackground(HUD_GetRect());
 #endif
@@ -506,6 +504,34 @@ extern "C" int DLLEXPORT HUD_GetPlayerTeam(int iplayer)
 	if ( iplayer >= 1 && iplayer <= MAX_PLAYERS )
 		return g_PlayerExtraInfo[iplayer].teamnumber;
 	return 0;
+}
+
+/*
+ * Export the active CS player roster to the Xash3D engine.
+ * The list contains player slot indexes only. It does not infer identity from
+ * entity origins, model names, or whether HUD_AddEntity rendered the entity.
+ * The engine uses its current player-state entities for position data.
+ */
+extern "C" int DLLEXPORT HUD_GetPlayerList( int *playerIndices, int maxPlayers )
+{
+	int count = 0;
+
+	if( !playerIndices || maxPlayers <= 0 || !gEngfuncs.pfnGetPlayerInfo )
+		return 0;
+
+	for( int playerIndex = 1; playerIndex <= MAX_PLAYERS && count < maxPlayers; ++playerIndex )
+	{
+		hud_player_info_t info = {};
+		gEngfuncs.pfnGetPlayerInfo( playerIndex, &info );
+
+		// GetPlayerInfo returns a null name for an unused/disconnected slot.
+		if( !info.name || !info.name[0] )
+			continue;
+
+		playerIndices[count++] = playerIndex;
+	}
+
+	return count;
 }
 
 void CL_UnloadParticleMan()
