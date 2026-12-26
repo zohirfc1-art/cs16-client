@@ -51,7 +51,8 @@ int DLLEXPORT HUD_AddEntity( int type, struct cl_entity_s *ent, const char *mode
 	if( ent && ent->index > 0 && ent->index <= MAX_PLAYERS &&
 		( type == ET_PLAYER || ent->player ))
 	{
-		g_z0h1xx3d_player_seen[ent->index] = g_z0h1xx3d_client_time;\n\t\tg_z0h1xx3d_player_seen_valid[ent->index] = 1;
+		g_z0h1xx3d_player_seen[ent->index] = g_z0h1xx3d_client_time;
+		g_z0h1xx3d_player_seen_valid[ent->index] = 1;
 	}
 
 	switch ( type )
@@ -100,7 +101,8 @@ extern "C" int DLLEXPORT HUD_IsPlayerEntity( int playerIndex )
 {
 	if( playerIndex < 1 || playerIndex > MAX_PLAYERS )
 		return 0;
-	return g_z0h1xx3d_player_seen_valid[playerIndex] &&\n\t\t( g_z0h1xx3d_client_time - g_z0h1xx3d_player_seen[playerIndex] ) >= 0.0 &&
+	return g_z0h1xx3d_player_seen_valid[playerIndex] &&
+		( g_z0h1xx3d_client_time - g_z0h1xx3d_player_seen[playerIndex] ) >= 0.0 &&
 		( g_z0h1xx3d_client_time - g_z0h1xx3d_player_seen[playerIndex] ) <= 0.25;
 }
 
