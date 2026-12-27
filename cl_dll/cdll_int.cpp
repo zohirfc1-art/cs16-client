@@ -498,6 +498,20 @@ extern "C" void DLLEXPORT HUD_ChatInputPosition( int *x, int *y )
 {
 }
 
+// Same slot rules as the standalone HUD. Negative values identify rejected slots.
+extern "C" int DLLEXPORT HUD_VisualTeamV1(int slot)
+{
+    if (slot < 1 || slot > MAX_PLAYERS) return -1;
+    cl_entity_t *local = gEngfuncs.GetLocalPlayer();
+    cl_entity_t *ent = gEngfuncs.GetEntityByIndex(slot);
+    if (!local || !ent || !ent->player || slot == local->index) return -1;
+    if (ent->curstate.messagenum < local->curstate.messagenum) return -2;
+    if (ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW)) return -3;
+    if (g_PlayerExtraInfo[slot].dead) return -4;
+    int team = g_PlayerExtraInfo[slot].teamnumber;
+    return (team == 1 || team == 2) ? team : -5;
+}
+
 extern "C" int DLLEXPORT HUD_IsPlayerDead(int slot)
 {
     return slot >= 1 && slot <= MAX_PLAYERS && g_PlayerExtraInfo[slot].dead;
