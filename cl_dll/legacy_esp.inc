@@ -683,20 +683,23 @@ static inline bool IsPlayingTeam( int team )
 
 
 // Valid, alive, drawable player? (not the local player)
-struct LastSeen {
-    float origin[3], time;
-    int team, message;
-    bool valid;
-    bool recent(float now, int currentTeam, int currentMessage) const {
-        return valid && currentTeam == team && currentMessage == message &&
-               now >= time && now - time < 0.75f;
-    }
+struct Sample {
+	float origin[3], time;
+	int team, message;
+	bool valid;
+	bool recent(float now, int t, int msg, float ttl) const {
+		return valid && team==t && message==msg && now>=time && now-time<ttl;
+	}
 };
-static LastSeen history[MAX_PLAYERS+1];
-static void ResetHistory() { memset(history,0,sizeof(history)); }
+static Sample history[MAX_PLAYERS+1];
+static int previousLocal, previousTeam;
+static float previousTime;
+static void ResetHistory() {
+	memset(history,0,sizeof(history));
+	previousTime=0; previousLocal=previousTeam=0;
+}
 
-// ---------------------------------------------------------------- ESP
-static void DrawESP( void )
+static void DrawESP(unsigned char *live, int capacity, int *counts)
 {
 	if( ScreenWidth <= 0 || ScreenHeight <= 0 )
 		return;
@@ -706,7 +709,17 @@ static void DrawESP( void )
 		return;
 
 	const int localTeam = LocalTeam( local );
-	const int maxClients = gEngfuncs.GetMaxClients();
+	int maxClients = gEngfuncs.GetMaxClients();
+	if(maxClients > capacity) maxClients = capacity;
+	const float now = gEngfuncs.GetClientTime();
+	if(now < previousTime || previousLocal != local->index || previousTeam != localTeam ||
+		now-previousTime > 1.0f) ResetHistory();
+	previousTime=now; previousLocal=local->index; previousTeam=localTeam;
+	const float ttl = fminf(1.0f,fmaxf(0.0f,gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_history")));
+	const float limit = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_max_distance");
+	const bool showTeam = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates") != 0;
+	int boxMode = (int)gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_style");
+	if(boxMode<1 || boxMode>3) boxMode=1;
 	int charH = gHUD.GetCharHeight();
 	if( charH <= 0 )
 		charH = 14;
@@ -719,44 +732,51 @@ static void DrawESP( void )
 
 	for( int i = 1; i <= maxClients && i <= MAX_PLAYERS; i++ )
 	{
-		LastSeen &last = history[i];
-		cl_entity_t *ent = gEngfuncs.GetEntityByIndex(i);
-		const int team = g_PlayerExtraInfo[i].teamnumber;
-		if( !ent || !ent->player || i == local->index || !IsPlayingTeam(team) ||
-			ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW) ||
-			g_PlayerExtraInfo[i].dead ||
-			(team == localTeam && !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates")) ) {
-			last.valid = false;
-			continue;
+		Sample &last=history[i];
+		if(i==local->index) { last.valid=false; continue; }
+		cl_entity_t *ent=gEngfuncs.GetEntityByIndex(i);
+		const int team=g_PlayerExtraInfo[i].teamnumber;
+		int reject=0;
+		if(!ent || !ent->player || ent->index!=i) reject=1;
+		else if(ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW) ||
+			(local->curstate.iuser1==4 && local->curstate.iuser2==i)) reject=3;
+		else if(g_PlayerExtraInfo[i].dead) reject=4;
+		else if(!IsPlayingTeam(team)) reject=5;
+		else if(!showTeam && team==localTeam) reject=6;
+		if(reject) { counts[reject]++; last.valid=false; continue; }
+
+		const int msg=ent->curstate.messagenum;
+		const bool stale=msg<local->curstate.messagenum || !msg;
+		if(stale) {
+			counts[2]++;
+			if(!last.recent(now,team,msg,ttl)) { last.valid=false; continue; }
+		} else {
+			for(int k=0;k<3;k++) last.origin[k]=ent->origin[k];
+			if(!last.valid || last.message!=msg || last.team!=team) last.time=now;
+			last.message=msg; last.team=team; last.valid=true;
 		}
-		const float now = gEngfuncs.GetClientTime();
-		const int msg = ent->curstate.messagenum;
-		const bool stale = msg < local->curstate.messagenum;
-		if( stale && !last.recent(now,team,msg) ) {
-			last.valid = false;
-			continue;
-		}
-		if( !stale ) {
-			for(int k=0;k<3;++k) last.origin[k]=ent->origin[k];
-			last.team=team; last.time=now; last.message=msg; last.valid=true;
-		}
-		const float limit = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_max_distance");
 		float square=0;
-		for(int k=0;k<3;++k) {
-			float delta=(last.origin[k]-g_eye[k])*0.0254f;
+		for(int k=0;k<3;k++) {
+			const float delta=(last.origin[k]-g_eye[k])*0.0254f;
 			square+=delta*delta;
 		}
-		if(limit>0 && square>limit*limit) continue;
+		if(limit>0 && square>limit*limit) { counts[7]++; continue; }
 		if(stale) {
 			float sx,sy;
-			if(WorldToScreen2D(last.origin,sx,sy) && sx>=0 && sx<ScreenWidth && sy>=0 && sy<ScreenHeight)
+			if(WorldToScreen2D(last.origin,sx,sy) && sx>=0 && sy>=0 && sx<ScreenWidth && sy<ScreenHeight) {
+				const int before=labelCount;
 				QueueLabelPill(labels,labelCount,maxLabels,(int)sx,(int)sy,"LAST SEEN",255,213,145,220,150,70,charH);
+				if(labelCount>before) counts[10]++;
+			}
 			continue;
 		}
+		counts[8]++;
 		const bool ducked = ent->curstate.usehull != 0;
-		const float half = ducked ? 18.0f : 36.0f;
-		float top[3]    = { ent->origin[0], ent->origin[1], ent->origin[2] + half };
-		float bottom[3] = { ent->origin[0], ent->origin[1], ent->origin[2] - half };
+		const float height=ent->curstate.maxs[2]-ent->curstate.mins[2];
+		const bool hull=height>=24 && height<=96;
+		const float half=ducked ? 18.0f : 36.0f;
+		float top[3]    = { ent->origin[0], ent->origin[1], ent->origin[2] + (hull ? ent->curstate.maxs[2] : half) };
+		float bottom[3] = { ent->origin[0], ent->origin[1], ent->origin[2] + (hull ? ent->curstate.mins[2] : -half) };
 
 		float tx, ty, bx, by;
 		if( !WorldToScreen2D( top, tx, ty ) || !WorldToScreen2D( bottom, bx, by ))
@@ -766,7 +786,7 @@ static void DrawESP( void )
 		if( h < 4 || h > ScreenHeight * 4 )
 			continue;
 		int w = h / 2;
-		int x = (int)tx - w / 2;
+		int x = (int)((tx+bx)*0.5f) - w / 2;
 		int y = (int)ty;
 
 		if( x + w < 0 || x >= ScreenWidth || y + h < 0 || y >= ScreenHeight )
@@ -784,7 +804,7 @@ static void DrawESP( void )
 			}
 		}
 
-		int boxMode = (int)1;
+		counts[8]--; counts[9]++; live[i]=1;
 		if( boxMode == 1 )      DrawBox( x, y, w, h, r, g, b );
 		else if( boxMode == 2 ) DrawCornerBox( x, y, w, h, r, g, b );
 		else if( boxMode == 3 ) DrawRoundedBox( x, y, w, h, r, g, b );
@@ -841,5 +861,14 @@ static void DrawESP( void )
 extern "C" void DLLEXPORT HUD_DrawLegacyESP(const float *eye)
 {
     memcpy(LegacyHUD::g_eye,eye,sizeof(LegacyHUD::g_eye));
-    LegacyHUD::DrawESP();
+    unsigned char live[MAX_PLAYERS+1]={};
+    int counts[11]={};
+    LegacyHUD::DrawESP(live,MAX_PLAYERS,counts);
+}
+
+extern "C" void DLLEXPORT HUD_DrawOverlayV8(const float *eye,unsigned char *live,int capacity,int *counts)
+{
+    if(!eye || !live || !counts || capacity<=0) return;
+    memcpy(LegacyHUD::g_eye,eye,sizeof(LegacyHUD::g_eye));
+    LegacyHUD::DrawESP(live,capacity,counts);
 }
