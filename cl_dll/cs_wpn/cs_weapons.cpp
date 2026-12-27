@@ -523,35 +523,11 @@ void CBasePlayerWeapon::RetireWeapon()
 	// UTIL_GetNextBestWeapon( m_pPlayer, this );
 }
 
-// Valid only inside one first-pass HUD_PostRunCmd call.
-static struct
-{
-	bool collecting, fired;
-	unsigned int seed;
-	float x, y;
-} shotSpread;
-
-// GoldSrc uses forward + right*x + up*y. Solve the elevation and
-// horizontal rotation separately, accounting for the firing punch.
-static bool CorrectSpread( float *angles, float punchPitch, float x, float y )
-{
-	const double rad = 0.017453292519943295;
-	const double target = (angles[0] + punchPitch) * rad;
-	const double sine = sin(target) * sqrt((1.0 + x*x + y*y) / (1.0 + y*y));
-	if( !(sine >= -1.0 && sine <= 1.0) || fabs(target) >= 1.57079632679 )
-		return false;
-	const double pitch = atan(y) + asin(sine);
-	const double horizontal = cos(pitch) + y * sin(pitch);
-	const double corrected = pitch / rad - punchPitch;
-	if( !(corrected >= -89.0 && corrected <= 89.0) || horizontal <= 0.0 )
-		return false;
-	angles[0] = (float)corrected;
-	angles[1] += (float)(atan2(x, horizontal) / rad);
-	return true;
-}
-
 Vector CBaseEntity::FireBullets3 ( Vector vecSrc, Vector vecDirShooting, float flSpread, float flDistance, int iPenetration, int iBulletType, int iDamage, float flRangeModifier, entvars_t *pevAttacker, bool bPistol, int shared_rand )
 {
+	// Local predicted bullet offset. Server hit registration is independent.
+	if( pevAttacker && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") )
+		return Vector(0.0f,0.0f,0.0f);
 	float x, y, z;
 
 	if ( pevAttacker )
@@ -570,13 +546,6 @@ Vector CBaseEntity::FireBullets3 ( Vector vecSrc, Vector vecDirShooting, float f
 		while (z > 1);
 	}
 
-	if( shotSpread.collecting && !shotSpread.fired && pevAttacker &&
-		(unsigned int)shared_rand == shotSpread.seed )
-	{
-		shotSpread.x = x * flSpread;
-		shotSpread.y = y * flSpread;
-		shotSpread.fired = true;
-	}
 	return Vector(x * flSpread, y * flSpread, 0.0f);
 }
 /*
@@ -1238,19 +1207,6 @@ void HUD_WeaponsPostThink( local_state_s *from, local_state_s *to, usercmd_t *cm
 	}
 
 
-	// Accuracy is stateful but absent from the copied weapon_data_t.
-	// Restore the pre-shot value when replaying unacknowledged commands.
-	if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") )
-	{
-		struct AccuracySample { unsigned int seq; int weapon; float before; double when; };
-		static AccuracySample history[256] = {};
-		AccuracySample &sample = history[random_seed & 255];
-		if( g_runfuncs )
-			sample = AccuracySample{random_seed, from->client.m_iId, pWeapon->m_flAccuracy, time};
-		else if( sample.seq == random_seed && sample.weapon == from->client.m_iId &&
-			fabs(time - sample.when) < 1.0 )
-			pWeapon->m_flAccuracy = sample.before;
-	}
 	g_iWeaponFlags = pWeapon->m_iWeaponState;
 
 	// For random weapon events, use this seed to seed random # generator
@@ -1306,8 +1262,7 @@ void HUD_WeaponsPostThink( local_state_s *from, local_state_s *to, usercmd_t *cm
 	{
 		player.pev->origin = from->client.origin;
 		player.pev->angles	= pplayer->angles;
-		if( !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") &&
-			!gEngfuncs.pfnGetCvarFloat("z0h1xx3d_norecoil") )
+		if( !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_norecoil") )
 			player.pev->v_angle = v_angles;
 	}
 
@@ -1525,14 +1480,8 @@ be ignored
 void DLLEXPORT HUD_PostRunCmd( local_state_t *from, local_state_t *to, struct usercmd_s *cmd, int runfuncs, double time, unsigned int random_seed )
 {
 	g_runfuncs = runfuncs;
-	shotSpread.fired = false;
-	shotSpread.seed = random_seed;
-	shotSpread.collecting = runfuncs &&
-		gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") != 0.0f;
-	const float punchPitch = from->client.punchangle[0];
-
 	HUD_WeaponsPostThink( from, to, cmd, time, random_seed );
-	shotSpread.collecting = false;
+
 	to->client.fov = g_lastFOV;
 
 	if ( g_runfuncs )
@@ -1542,12 +1491,5 @@ void DLLEXPORT HUD_PostRunCmd( local_state_t *from, local_state_t *to, struct us
 		g_clang		= cmd->viewangles;
 		g_clorg		= to->playerstate.origin;
 	}
-	// The engine passes a scratch command. Return only the two corrected angles.
-	if( shotSpread.fired )
-	{
-		bool corrected = CorrectSpread( &cmd->viewangles[0], punchPitch, shotSpread.x, shotSpread.y );
-		if( gEngfuncs.pfnGetCvarFloat("developer") >= 2 )
-			gEngfuncs.Con_Printf("CS prediction %u spread %.5f %.5f applied %d\n",
-				random_seed, shotSpread.x, shotSpread.y, (int)corrected);
-	}
+
 }

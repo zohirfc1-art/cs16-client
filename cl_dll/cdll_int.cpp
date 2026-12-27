@@ -498,40 +498,17 @@ extern "C" void DLLEXPORT HUD_ChatInputPosition( int *x, int *y )
 {
 }
 
+extern "C" int DLLEXPORT HUD_IsPlayerDead(int slot)
+{
+    return slot >= 1 && slot <= MAX_PLAYERS && g_PlayerExtraInfo[slot].dead;
+}
+
 extern "C" int DLLEXPORT HUD_GetPlayerTeam(int iplayer)
 {
 	// original seems to return team_id, but I'm not sure it's even set somewhere
 	if ( iplayer >= 1 && iplayer <= MAX_PLAYERS )
 		return g_PlayerExtraInfo[iplayer].teamnumber;
 	return 0;
-}
-
-/*
- * Export the active CS player roster to the Xash3D engine.
- * The list contains player slot indexes only. It does not infer identity from
- * entity origins, model names, or whether HUD_AddEntity rendered the entity.
- * The engine uses its current player-state entities for position data.
- */
-extern "C" int DLLEXPORT HUD_GetPlayerList( int *playerIndices, int maxPlayers )
-{
-	int count = 0;
-
-	if( !playerIndices || maxPlayers <= 0 || !gEngfuncs.pfnGetPlayerInfo )
-		return 0;
-
-	for( int playerIndex = 1; playerIndex <= MAX_PLAYERS && count < maxPlayers; ++playerIndex )
-	{
-		hud_player_info_t info = {};
-		gEngfuncs.pfnGetPlayerInfo( playerIndex, &info );
-
-		// GetPlayerInfo returns a null name for an unused/disconnected slot.
-		if( !info.name || !info.name[0] )
-			continue;
-
-		playerIndices[count++] = playerIndex;
-	}
-
-	return count;
 }
 
 void CL_UnloadParticleMan()
