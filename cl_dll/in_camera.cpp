@@ -146,6 +146,20 @@ void DLLEXPORT CAM_Think( void )
 	float flSensitivity;
 	vec3_t viewangles;
 
+	static bool owned = false;
+	bool requested = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_thirdperson") != 0 && !g_iUser1;
+	if( requested && !cam_thirdperson )
+	{
+		cam_idealyaw->value = 0;
+		cam_idealpitch->value = 0;
+		CAM_ToThirdPerson();
+		owned = true;
+	}
+	else if( !requested && owned )
+	{
+		CAM_ToFirstPerson();
+		owned = false;
+	}
 	switch( (int) cam_command->value )
 	{
 		case CAM_COMMAND_TOTHIRDPERSON:
@@ -363,7 +377,7 @@ void CAM_ToThirdPerson(void)
 	vec3_t viewangles;
 
 #if !defined( _DEBUG )
-	if ( gEngfuncs.GetMaxClients() > 1 )
+	if ( gEngfuncs.GetMaxClients() > 1 && !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_thirdperson") )
 	{
 		// no thirdperson in multiplayer.
 		return;
