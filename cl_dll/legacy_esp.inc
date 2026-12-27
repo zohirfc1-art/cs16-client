@@ -737,7 +737,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 		cl_entity_t *ent=gEngfuncs.GetEntityByIndex(i);
 		const int team=g_PlayerExtraInfo[i].teamnumber;
 		int reject=0;
-		if(!ent || !ent->player || ent->index!=i) reject=1;
+		if(!ent || !ent->player || ent->index!=i || !ent->model || !ent->curstate.modelindex) reject=1;
 		else if(ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW) ||
 			(local->curstate.iuser1==4 && local->curstate.iuser2==i)) reject=3;
 		else if(g_PlayerExtraInfo[i].dead) reject=4;
@@ -747,12 +747,17 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 
 		const int msg=ent->curstate.messagenum;
 		const bool stale=msg<local->curstate.messagenum || !msg;
+		if(!IsFiniteCoord(ent->origin[0]) || !IsFiniteCoord(ent->origin[1]) ||
+			!IsFiniteCoord(ent->origin[2]) || msg<=0) {
+			counts[1]++; last.valid=false; continue;
+		}
 		if(stale) {
 			counts[2]++;
 			if(!last.recent(now,team,msg,ttl)) { last.valid=false; continue; }
 		} else {
 			for(int k=0;k<3;k++) last.origin[k]=ent->origin[k];
 			if(!last.valid || last.message!=msg || last.team!=team) last.time=now;
+			if(now-last.time>1.0f) { counts[2]++; continue; }
 			last.message=msg; last.team=team; last.valid=true;
 		}
 		float square=0;
@@ -792,9 +797,9 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 		if( x + w < 0 || x >= ScreenWidth || y + h < 0 || y >= ScreenHeight )
 			continue;
 
-		// Modern high-contrast palette: T = coral-red, CT = sky-blue, visible = emerald
-		int r = 248, g = 86, b = 98;
-		if( team == CH_TEAM_CT ) { r = 82; g = 168; b = 255; }
+		// Modern high-contrast palette: T = violet, CT = periwinkle, visible = emerald
+		int r = 201, g = 116, b = 255;
+		if( team == CH_TEAM_CT ) { r = 143; g = 146; b = 255; }
 
 		{
 			float head[3]; GetAimPoint( ent, 0, ducked, head );

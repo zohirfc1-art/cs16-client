@@ -523,11 +523,26 @@ void CBasePlayerWeapon::RetireWeapon()
 	// UTIL_GetNextBestWeapon( m_pPlayer, this );
 }
 
+struct PredictedShot { unsigned seed; bool armed, fired; float x,y; };
+static PredictedShot predictedShot = {};
+
+// Invert the forward + right*x + up*y direction in the firing frame.
+static bool CorrectPredictedShot(float &pitch,float &yaw,float punch,float x,float y)
+{
+	const double rad=0.017453292519943295;
+	const double desired=(pitch+punch)*rad;
+	const double vertical=sin(desired)*sqrt(1.0+x*x+y*y)/sqrt(1.0+y*y);
+	if(!(fabs(vertical)<=1.0)) return false;
+	const double solved=asin(vertical)+atan(y);
+	const double next=solved/rad-punch;
+	const double turn=atan2(x,cos(solved)+y*sin(solved))/rad;
+	if(!(fabs(next)<=89 && fabs(next-pitch)<=35 && fabs(turn)<=75)) return false;
+	pitch=(float)next; yaw+=(float)turn;
+	return true;
+}
+
 Vector CBaseEntity::FireBullets3 ( Vector vecSrc, Vector vecDirShooting, float flSpread, float flDistance, int iPenetration, int iBulletType, int iDamage, float flRangeModifier, entvars_t *pevAttacker, bool bPistol, int shared_rand )
 {
-	// Local predicted bullet offset. Server hit registration is independent.
-	if( pevAttacker && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") )
-		return Vector(0.0f,0.0f,0.0f);
 	float x, y, z;
 
 	if ( pevAttacker )
@@ -546,6 +561,12 @@ Vector CBaseEntity::FireBullets3 ( Vector vecSrc, Vector vecDirShooting, float f
 		while (z > 1);
 	}
 
+	if( pevAttacker && predictedShot.armed && !predictedShot.fired &&
+		predictedShot.seed==(unsigned)shared_rand ) {
+		predictedShot.x=x*flSpread;
+		predictedShot.y=y*flSpread;
+		predictedShot.fired=true;
+	}
 	return Vector(x * flSpread, y * flSpread, 0.0f);
 }
 /*
@@ -1480,8 +1501,11 @@ be ignored
 void DLLEXPORT HUD_PostRunCmd( local_state_t *from, local_state_t *to, struct usercmd_s *cmd, int runfuncs, double time, unsigned int random_seed )
 {
 	g_runfuncs = runfuncs;
+	predictedShot = PredictedShot{random_seed, runfuncs && (cmd->buttons & 1) &&
+		gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread")!=0, false, 0, 0};
 	HUD_WeaponsPostThink( from, to, cmd, time, random_seed );
 
+	predictedShot.armed=false;
 	to->client.fov = g_lastFOV;
 
 	if ( g_runfuncs )
@@ -1490,6 +1514,9 @@ void DLLEXPORT HUD_PostRunCmd( local_state_t *from, local_state_t *to, struct us
 		g_rseq		= to->playerstate.sequence;
 		g_clang		= cmd->viewangles;
 		g_clorg		= to->playerstate.origin;
+		if(predictedShot.fired)
+			CorrectPredictedShot(cmd->viewangles[0],cmd->viewangles[1],
+				from->client.punchangle[0],predictedShot.x,predictedShot.y);
 	}
 
 }

@@ -984,7 +984,22 @@ int CGameStudioModelRenderer::_StudioDrawPlayer(int flags, entity_state_t *pplay
 
 		IEngineStudio.StudioSetRemapColors(m_nTopColor, m_nBottomColor);
 
+		// The scoped marker applies to this body draw only, never the weapon.
+		const int slot = m_pCurrentEntity->index;
+		cl_entity_t *self = gEngfuncs.GetLocalPlayer();
+		const int savedUser = m_pCurrentEntity->curstate.iuser4;
+		if( self && self->index>=1 && self->index<=MAX_PLAYERS &&
+			slot>=1 && slot<=MAX_PLAYERS && slot!=self->index &&
+			gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams") &&
+			!g_PlayerExtraInfo[slot].dead && !pplayer->spectator &&
+			!(pplayer->effects & EF_NODRAW) &&
+			m_pCurrentEntity->curstate.messagenum>=self->curstate.messagenum &&
+			(g_PlayerExtraInfo[slot].teamnumber==1 || g_PlayerExtraInfo[slot].teamnumber==2) &&
+			(g_PlayerExtraInfo[slot].teamnumber!=g_PlayerExtraInfo[self->index].teamnumber ||
+			 gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates")) )
+			m_pCurrentEntity->curstate.iuser4 = 0x5A39504C;
 		StudioRenderModel(dir);
+		m_pCurrentEntity->curstate.iuser4 = savedUser;
 		m_pPlayerInfo = NULL;
 
 		if (pplayer->weaponmodel)

@@ -905,7 +905,11 @@ void V_CalcNormalRefdef ( struct ref_params_s *pparams )
 		view->model = NULL;
 
 	// Add in the punchangle, if any
-	pparams->viewangles = pparams->viewangles + pparams->punchangle;
+	if( g_iUser1 || pparams->health<=0 || pparams->intermission ||
+		!gEngfuncs.pfnGetCvarFloat("z0h1xx3d_norecoil") )
+		pparams->viewangles = pparams->viewangles + pparams->punchangle;
+	else
+		VectorClear(ev_punchangle);
 
 #if 0
 	// Include client side punch, too
