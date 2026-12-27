@@ -1823,14 +1823,16 @@ void V_CalcThirdPersonRefdef( ref_params_t *pparams )
 
 	AngleVectors( camAngles, camForward, camRight, camUp );
 
-	for ( int i = 0; i < 3; i++ )
-	{
-		pparams->vieworg[ i ] += -ofs[2] * camForward[ i ];
+	VectorCopy( camAngles, pparams->viewangles );
+	if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview") ) {
+		// Trace once from the player's body to avoid placing the preview behind a wall.
+		Vector center = pparams->simorg;
+		center[2] += 5.0f;
+		V_GetChaseOrigin(pparams->viewangles,center,ofs[2],pparams->vieworg);
+	} else {
+		for(int i=0;i<3;i++) pparams->vieworg[i] -= ofs[2]*camForward[i];
+		V_GetChaseOrigin(pparams->viewangles,pparams->vieworg,cl_chasedist->value,pparams->vieworg);
 	}
-
-	VectorCopy( camAngles, pparams->viewangles);
-
-	V_GetChaseOrigin( pparams->viewangles, pparams->vieworg, cl_chasedist->value, pparams->vieworg );
 
 	float pitch = pparams->viewangles[PITCH];
 

@@ -533,6 +533,7 @@ static void Line( int ix0, int iy0, int ix1, int iy1, int r, int g, int b, int a
 		x1,      y1,      rf, gf, bf, af );
 }
 
+static bool outline, fillBox;
 static void DrawBox( int x, int y, int w, int h, int r, int g, int b )
 {
 	if( w <= 0 || h <= 0 || ScreenWidth <= 0 || ScreenHeight <= 0 )
@@ -542,23 +543,25 @@ static void DrawBox( int x, int y, int w, int h, int r, int g, int b )
 	float fx = (float)x, fy = (float)y, fw = (float)w, fh = (float)h;
 
 	// Subtle tinted interior wash
-	TriRect( fx + t, fy + t, fw - t * 2.0f, fh - t * 2.0f, r, g, b, 24 );
+	if(fillBox) TriRect( fx + t, fy + t, fw - t * 2.0f, fh - t * 2.0f, r, g, b, 24 );
 
-	// Outer dark contrast border
-	TriRect( fx - t,  fy - t,  fw + t * 2.0f, t,  6, 10, 16, 175 );
-	TriRect( fx - t,  fy + fh, fw + t * 2.0f, t,  6, 10, 16, 175 );
-	TriRect( fx - t,  fy,      t,             fh, 6, 10, 16, 175 );
-	TriRect( fx + fw, fy,      t,             fh, 6, 10, 16, 175 );
+	if(outline) {
+		// Outer dark contrast border
+		TriRect( fx - t,  fy - t,  fw + t * 2.0f, t,  6, 10, 16, 175 );
+		TriRect( fx - t,  fy + fh, fw + t * 2.0f, t,  6, 10, 16, 175 );
+		TriRect( fx - t,  fy,      t,             fh, 6, 10, 16, 175 );
+		TriRect( fx + fw, fy,      t,             fh, 6, 10, 16, 175 );
 
-	// Inner dark hairline
-	if( fw > t * 4.0f && fh > t * 4.0f )
-	{
-		TriRect( fx + t,          fy + t,          fw - t * 2.0f, t,             6, 10, 16, 125 );
-		TriRect( fx + t,          fy + fh - t * 2, fw - t * 2.0f, t,             6, 10, 16, 125 );
-		TriRect( fx + t,          fy + t * 2.0f,   t,             fh - t * 4.0f, 6, 10, 16, 125 );
-		TriRect( fx + fw - t * 2, fy + t * 2.0f,   t,             fh - t * 4.0f, 6, 10, 16, 125 );
-	}
+		// Inner dark hairline
+		if( fw > t * 4.0f && fh > t * 4.0f )
+		{
+			TriRect( fx + t,          fy + t,          fw - t * 2.0f, t,             6, 10, 16, 125 );
+			TriRect( fx + t,          fy + fh - t * 2, fw - t * 2.0f, t,             6, 10, 16, 125 );
+			TriRect( fx + t,          fy + t * 2.0f,   t,             fh - t * 4.0f, 6, 10, 16, 125 );
+			TriRect( fx + fw - t * 2, fy + t * 2.0f,   t,             fh - t * 4.0f, 6, 10, 16, 125 );
+		}
 
+		}
 	// Crisp main frame
 	TriRect( fx,          fy,          fw, t,             r, g, b, 240 );
 	TriRect( fx,          fy + fh - t, fw, t,             r, g, b, 240 );
@@ -576,19 +579,21 @@ static void DrawCornerBox( int x, int y, int w, int h, int r, int g, int b )
 	float lh = fh / 4.0f; if( lh < 3.0f ) lh = 3.0f; if( lh > fh * 0.5f ) lh = fh * 0.5f;
 	const float t = g_triActive ? ( 1.25f / g_triScale ) : 1.0f;
 
-	TriRect( fx + t, fy + t, fw - t * 2.0f, fh - t * 2.0f, r, g, b, 20 );
+	if(fillBox) TriRect( fx + t, fy + t, fw - t * 2.0f, fh - t * 2.0f, r, g, b, 20 );
 
-	// Outer dark shadow behind each corner bracket
-	const int sr = 6, sg = 10, sb = 16, sa = 185;
-	TriRect( fx - t,          fy - t,          lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
-	TriRect( fx - t,          fy - t,          t * 3.0f,      lh + t * 2.0f, sr, sg, sb, sa );
-	TriRect( fx + fw - lw - t, fy - t,         lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
-	TriRect( fx + fw - t * 2, fy - t,          t * 3.0f,      lh + t * 2.0f, sr, sg, sb, sa );
-	TriRect( fx - t,          fy + fh - t * 2, lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
-	TriRect( fx - t,          fy + fh - lh - t, t * 3.0f,     lh + t * 2.0f, sr, sg, sb, sa );
-	TriRect( fx + fw - lw - t, fy + fh - t * 2, lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
-	TriRect( fx + fw - t * 2, fy + fh - lh - t, t * 3.0f,     lh + t * 2.0f, sr, sg, sb, sa );
+	if(outline) {
+		// Outer dark shadow behind each corner bracket
+		const int sr = 6, sg = 10, sb = 16, sa = 185;
+		TriRect( fx - t,          fy - t,          lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
+		TriRect( fx - t,          fy - t,          t * 3.0f,      lh + t * 2.0f, sr, sg, sb, sa );
+		TriRect( fx + fw - lw - t, fy - t,         lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
+		TriRect( fx + fw - t * 2, fy - t,          t * 3.0f,      lh + t * 2.0f, sr, sg, sb, sa );
+		TriRect( fx - t,          fy + fh - t * 2, lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
+		TriRect( fx - t,          fy + fh - lh - t, t * 3.0f,     lh + t * 2.0f, sr, sg, sb, sa );
+		TriRect( fx + fw - lw - t, fy + fh - t * 2, lw + t * 2.0f, t * 3.0f, sr, sg, sb, sa );
+		TriRect( fx + fw - t * 2, fy + fh - lh - t, t * 3.0f,     lh + t * 2.0f, sr, sg, sb, sa );
 
+		}
 	// Bright crisp brackets
 	TriRect( fx,          fy,          lw, t,      r, g, b, 245 );
 	TriRect( fx,          fy + t,      t,  lh - t, r, g, b, 245 );
@@ -610,8 +615,8 @@ static void DrawRoundedBox( int x, int y, int w, int h, int r, int g, int b )
 	if( rad < 2.0f ) rad = 2.0f;
 	const float t = g_triActive ? ( 1.25f / g_triScale ) : 1.0f;
 
-	FillRoundedRect( (float)x, (float)y, (float)w, (float)h, rad, r, g, b, 26 );
-	StrokeRoundedRect( (float)x - t, (float)y - t, (float)w + t * 2.0f, (float)h + t * 2.0f, rad + t, t * 1.1f, 6, 10, 16, 160 );
+	if(fillBox) FillRoundedRect( (float)x, (float)y, (float)w, (float)h, rad, r, g, b, 26 );
+	if(outline) StrokeRoundedRect( (float)x - t, (float)y - t, (float)w + t * 2.0f, (float)h + t * 2.0f, rad + t, t * 1.1f, 6, 10, 16, 160 );
 	StrokeRoundedRect( (float)x, (float)y, (float)w, (float)h, rad, t, r, g, b, 242 );
 }
 
@@ -717,7 +722,12 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 	previousTime=now; previousLocal=local->index; previousTeam=localTeam;
 	const float ttl = fminf(1.0f,fmaxf(0.0f,gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_history")));
 	const float limit = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_max_distance");
+	outline=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_outline")!=0;
+	fillBox=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_fill")!=0;
+	const bool showEnemy=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_enemies")!=0;
 	const bool showTeam = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates") != 0;
+	const bool preview=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")!=0;
+	const bool boxes=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_box")!=0;
 	int boxMode = (int)gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_style");
 	if(boxMode<1 || boxMode>3) boxMode=1;
 	int charH = gHUD.GetCharHeight();
@@ -733,7 +743,8 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 	for( int i = 1; i <= maxClients && i <= MAX_PLAYERS; i++ )
 	{
 		Sample &last=history[i];
-		if(i==local->index) { last.valid=false; continue; }
+		const bool self=i==local->index;
+		if(self && !preview) { last.valid=false; continue; }
 		cl_entity_t *ent=gEngfuncs.GetEntityByIndex(i);
 		const int team=g_PlayerExtraInfo[i].teamnumber;
 		int reject=0;
@@ -742,7 +753,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 			(local->curstate.iuser1==4 && local->curstate.iuser2==i)) reject=3;
 		else if(g_PlayerExtraInfo[i].dead) reject=4;
 		else if(!IsPlayingTeam(team)) reject=5;
-		else if(!showTeam && team==localTeam) reject=6;
+		else if(!self && !(team==localTeam ? showTeam : showEnemy)) reject=6;
 		if(reject) { counts[reject]++; last.valid=false; continue; }
 
 		const int msg=ent->curstate.messagenum;
@@ -765,7 +776,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 			const float delta=(last.origin[k]-g_eye[k])*0.0254f;
 			square+=delta*delta;
 		}
-		if(limit>0 && square>limit*limit) { counts[7]++; continue; }
+		if(!self && limit>0 && square>limit*limit) { counts[7]++; continue; }
 		if(stale) {
 			float sx,sy;
 			if(WorldToScreen2D(last.origin,sx,sy) && sx>=0 && sy>=0 && sx<ScreenWidth && sy<ScreenHeight) {
@@ -790,7 +801,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 		int h = (int)( by - ty );
 		if( h < 4 || h > ScreenHeight * 4 )
 			continue;
-		int w = h / 2;
+		int w = (int)(h * (ducked ? (2.0f/2.6f) : (2.0f/4.6f)) + 0.5f);
 		int x = (int)((tx+bx)*0.5f) - w / 2;
 		int y = (int)ty;
 
@@ -803,13 +814,14 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 
 		{
 			float head[3]; GetAimPoint( ent, 0, ducked, head );
-			if( IsVisible( g_eye, head ))
+			if( !self && IsVisible( g_eye, head ))
 			{
 				r = 64; g = 238; b = 148;
 			}
 		}
 
-		counts[8]--; counts[9]++; live[i]=1;
+		counts[8]--; live[i]=1;
+		if(boxes) counts[9]++; else boxMode=0;
 		if( boxMode == 1 )      DrawBox( x, y, w, h, r, g, b );
 		else if( boxMode == 2 ) DrawCornerBox( x, y, w, h, r, g, b );
 		else if( boxMode == 3 ) DrawRoundedBox( x, y, w, h, r, g, b );
@@ -822,16 +834,19 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 		const int pillH = charH + 4;
 		const int pillGap = 3;
 
-		if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_names") && g_PlayerInfoList[i].name && g_PlayerInfoList[i].name[0] )
+		hud_player_info_t info = {};
+		gEngfuncs.pfnGetPlayerInfo(i,&info);
+		const char *name = info.name && info.name[0] ? info.name : (self ? "You" : "");
+		if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_names") && name[0] )
 		{
 			int nameY = y - pillH - pillGap;
 			if( nameY + pillH > 0 && nameY < ScreenHeight )
-				QueueLabelPill( labels, labelCount, maxLabels, centerX, nameY, g_PlayerInfoList[i].name, 238, 246, 255, r, g, b, charH );
+				QueueLabelPill( labels, labelCount, maxLabels, centerX, nameY, name, 238, 246, 255, r, g, b, charH );
 		}
 
 		int below = y + h + pillGap;
 
-		if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_distance"))
+		if( !self && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_distance"))
 		{
 			float dx = ent->origin[0] - g_eye[0];
 			float dy = ent->origin[1] - g_eye[1];
@@ -850,6 +865,17 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 				QueueLabelPill( labels, labelCount, maxLabels, centerX, below, "C4", 255, 190, 72, 255, 152, 36, charH );
 			else if( g_PlayerExtraInfo[i].vip )
 				QueueLabelPill( labels, labelCount, maxLabels, centerX, below, "VIP", 255, 232, 92, 255, 214, 58, charH );
+			else if(ent->curstate.weaponmodel>0 && gEngfuncs.hudGetModelByIndex) {
+				const model_t *model=gEngfuncs.hudGetModelByIndex(ent->curstate.weaponmodel);
+				if(model){
+					const char *base=strrchr(model->name,'/');
+					base=base ? base+1 : model->name;
+					if(!strncmp(base,"p_",2)) base+=2;
+					char title[32];
+					snprintf(title,sizeof(title),"%.*s",(int)strcspn(base,"."),base);
+					QueueLabelPill(labels,labelCount,maxLabels,centerX,below,title,233,234,244,r,g,b,charH);
+				}
+			}
 		}
 	}
 
