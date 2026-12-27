@@ -61,6 +61,11 @@ void EV_CreateSmoke(event_args_s *args)
 				pTemp->die = gEngfuncs.GetClientTime() + 30.0f;
 				pTemp->callback = [](struct tempent_s *te, float frametime, float currenttime) -> void
 				{
+					if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nosmoke") ) {
+						te->die = currenttime - 1.0f;
+						te->entity.curstate.renderamt = 0;
+						return;
+					}
 					if( te->entity.curstate.renderamt > 0 && currenttime >= te->entity.curstate.fuser3 )
 					{
 						te->entity.curstate.renderamt = 255.0f - (currenttime - te->entity.curstate.fuser3) * te->entity.baseline.renderamt ;

@@ -409,6 +409,7 @@ TEMPENTITY *EV_CS16Client_CreateSmoke( ESmoke type, Vector origin, Vector dir,
 	TEMPENTITY *te;
 	const char *path;
 
+	if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nosmoke") ) return nullptr;
 	assert( type <= SMOKE_BLACK );
 
 	int rand = Com_RandomLong( 0, g_SmokeSprites[type].count - 1 );

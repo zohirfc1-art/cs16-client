@@ -665,3 +665,5 @@ private:
 };
 
 EXPOSE_SINGLE_INTERFACE(CClientExports, IGameClientExports, GAMECLIENTEXPORTS_INTERFACE_VERSION)
+
+#include "legacy_esp.inc"
