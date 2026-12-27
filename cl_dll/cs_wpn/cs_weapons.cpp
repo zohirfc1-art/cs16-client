@@ -537,6 +537,10 @@ Vector CBaseEntity::FireBullets3 ( Vector vecSrc, Vector vecDirShooting, float f
 		while (z > 1);
 	}
 
+	// Match the test server's FireBullets3 override in predicted weapon events.
+	// This only affects local effects. The server still decides actual hits.
+	if( pevAttacker && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") == 1.0f )
+		flSpread = 0.0f;
 	return Vector(x * flSpread, y * flSpread, 0.0f);
 }
 /*
