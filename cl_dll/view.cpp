@@ -1768,7 +1768,10 @@ void V_CalcThirdPersonRefdef( ref_params_t *pparams )
 
 	pparams->vieworg = pparams->simorg;
 	pparams->vieworg = pparams->vieworg + pparams->viewheight;
-	pparams->viewangles = pparams->cl_viewangles + pparams->punchangle + ev_punchangle;
+	if( !g_iUser1 && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_norecoil") )
+		pparams->viewangles = pparams->cl_viewangles;
+	else
+		pparams->viewangles = pparams->cl_viewangles + pparams->punchangle + ev_punchangle;
 
 	v_angles = pparams->viewangles;
 	v_lastAngles = pparams->viewangles;

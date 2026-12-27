@@ -1506,7 +1506,7 @@ void DLLEXPORT HUD_PostRunCmd( local_state_t *from, local_state_t *to, struct us
 	g_runfuncs = runfuncs;
 	shotSpread.fired = false;
 	shotSpread.seed = random_seed;
-	shotSpread.collecting = runfuncs && from->client.health > 0 &&
+	shotSpread.collecting = runfuncs &&
 		gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") != 0.0f;
 	const float punchPitch = from->client.punchangle[0];
 

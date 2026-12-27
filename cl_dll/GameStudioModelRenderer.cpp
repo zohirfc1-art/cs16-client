@@ -963,31 +963,7 @@ int CGameStudioModelRenderer::_StudioDrawPlayer(int flags, entity_state_t *pplay
 
 		IEngineStudio.StudioDynamicLight(m_pCurrentEntity, &lighting);
 		IEngineStudio.StudioEntityLight(&lighting);
-		// Tint the visible player pass only. Keep the original weapon lighting.
-		alight_t tint = lighting;
-		cl_entity_t *local = gEngfuncs.GetLocalPlayer();
-		if( local && local->index >= 1 && local->index <= MAX_PLAYERS &&
-			pplayer->number <= MAX_PLAYERS && local->index != pplayer->number &&
-			!pExtra->dead && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_chams") != 0 &&
-			gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp") != 0 )
-		{
-			int team = g_PlayerExtraInfo[local->index].teamnumber;
-			bool ally = team == pExtra->teamnumber;
-			Vector delta = m_pCurrentEntity->origin - local->origin;
-			float limit = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_max_distance");
-			if( (team == TEAM_CT || team == TEAM_TERRORIST) &&
-				(pExtra->teamnumber == TEAM_CT || pExtra->teamnumber == TEAM_TERRORIST) &&
-				(!ally || gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates") != 0) &&
-				(limit <= 0 || delta.Length() * 0.0254f <= limit) )
-			{
-				tint.ambientlight = 192;
-				tint.shadelight = 32;
-				tint.color[0] = ally ? 0.12f : 1.0f;
-				tint.color[1] = ally ? 0.55f : 0.12f;
-				tint.color[2] = ally ? 1.0f : 0.12f;
-			}
-		}
-		IEngineStudio.StudioSetupLighting(&tint);
+		IEngineStudio.StudioSetupLighting(&lighting);
 
 		m_pPlayerInfo = IEngineStudio.PlayerInfo(m_nPlayerIndex);
 		m_nTopColor = m_pPlayerInfo->topcolor;
