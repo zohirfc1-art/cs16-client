@@ -34,6 +34,8 @@
 void EV_CreateSmoke(event_args_s *args)
 {
 	TEMPENTITY *pTemp;
+	if( gEngfuncs.pfnGetCvarFloat( "z0h1xx3d_nosmoke" ) != 0 )
+		return;
 
 	if( !args->bparam2 ) //first explosion
 	{
