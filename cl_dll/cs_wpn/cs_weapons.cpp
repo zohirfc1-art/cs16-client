@@ -393,7 +393,13 @@ bool CBasePlayerWeapon::ShieldSecondaryFire(int iUpAnim, int iDownAnim)
 
 void CBasePlayerWeapon::KickBack(float up_base, float lateral_base, float up_modifier, float lateral_modifier, float up_max, float lateral_max, int direction_change)
 {
-
+	// Restore the predictable vertical part of automatic fire during replay.
+	// Horizontal direction changes are server-specific. Keep received yaw.
+	if( !m_pPlayer || !m_pPlayer->pev ||
+		!gEngfuncs.pfnGetCvarFloat("z0h1xx3d_norecoil") ) return;
+	float kick = up_base + (m_iShotsFired > 1 ? m_iShotsFired * up_modifier : 0.0f);
+	float pitch = m_pPlayer->pev->punchangle.x - kick;
+	m_pPlayer->pev->punchangle.x = pitch < -up_max ? -up_max : pitch;
 }
 
 void CBasePlayerWeapon::SetPlayerShieldAnim(void)
@@ -1232,6 +1238,19 @@ void HUD_WeaponsPostThink( local_state_s *from, local_state_s *to, usercmd_t *cm
 	}
 
 
+	// Accuracy is stateful but absent from the copied weapon_data_t.
+	// Restore the pre-shot value when replaying unacknowledged commands.
+	if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") )
+	{
+		struct AccuracySample { unsigned int seq; int weapon; float before; double when; };
+		static AccuracySample history[256] = {};
+		AccuracySample &sample = history[random_seed & 255];
+		if( g_runfuncs )
+			sample = AccuracySample{random_seed, from->client.m_iId, pWeapon->m_flAccuracy, time};
+		else if( sample.seq == random_seed && sample.weapon == from->client.m_iId &&
+			fabs(time - sample.when) < 1.0 )
+			pWeapon->m_flAccuracy = sample.before;
+	}
 	g_iWeaponFlags = pWeapon->m_iWeaponState;
 
 	// For random weapon events, use this seed to seed random # generator
@@ -1287,7 +1306,9 @@ void HUD_WeaponsPostThink( local_state_s *from, local_state_s *to, usercmd_t *cm
 	{
 		player.pev->origin = from->client.origin;
 		player.pev->angles	= pplayer->angles;
-		player.pev->v_angle = v_angles;
+		if( !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_nospread") &&
+			!gEngfuncs.pfnGetCvarFloat("z0h1xx3d_norecoil") )
+			player.pev->v_angle = v_angles;
 	}
 
 	flags = from->client.iuser3;
@@ -1523,5 +1544,10 @@ void DLLEXPORT HUD_PostRunCmd( local_state_t *from, local_state_t *to, struct us
 	}
 	// The engine passes a scratch command. Return only the two corrected angles.
 	if( shotSpread.fired )
-		CorrectSpread( &cmd->viewangles[0], punchPitch, shotSpread.x, shotSpread.y );
+	{
+		bool corrected = CorrectSpread( &cmd->viewangles[0], punchPitch, shotSpread.x, shotSpread.y );
+		if( gEngfuncs.pfnGetCvarFloat("developer") >= 2 )
+			gEngfuncs.Con_Printf("CS prediction %u spread %.5f %.5f applied %d\n",
+				random_seed, shotSpread.x, shotSpread.y, (int)corrected);
+	}
 }
