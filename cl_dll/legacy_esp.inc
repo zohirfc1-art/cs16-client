@@ -683,29 +683,17 @@ static inline bool IsPlayingTeam( int team )
 
 
 // Valid, alive, drawable player? (not the local player)
-static bool UsablePlayer( int i, cl_entity_t *local, cl_entity_t *&ent )
-{
-	if( !local || i <= 0 || i > MAX_PLAYERS )
-		return false;
-
-	if( i == local->index )
-		return false;
-
-	ent = gEngfuncs.GetEntityByIndex( i );
-	if( !ent || !ent->player )
-		return false;
-
-	if( ent->curstate.messagenum < local->curstate.messagenum )
-		return false;
-	if( ent->curstate.effects & EF_NODRAW )
-		return false;
-	if( ent->curstate.spectator )
-		return false;
-	if( g_PlayerExtraInfo[i].dead )
-		return false;
-
-	return true;
-}
+struct LastSeen {
+    float origin[3], time;
+    int team, message;
+    bool valid;
+    bool recent(float now, int currentTeam, int currentMessage) const {
+        return valid && currentTeam == team && currentMessage == message &&
+               now >= time && now - time < 0.75f;
+    }
+};
+static LastSeen history[MAX_PLAYERS+1];
+static void ResetHistory() { memset(history,0,sizeof(history)); }
 
 // ---------------------------------------------------------------- ESP
 static void DrawESP( void )
@@ -731,26 +719,39 @@ static void DrawESP( void )
 
 	for( int i = 1; i <= maxClients && i <= MAX_PLAYERS; i++ )
 	{
-		cl_entity_t *ent = NULL;
-		if( !UsablePlayer( i, local, ent ))
-			continue;
-
+		LastSeen &last = history[i];
+		cl_entity_t *ent = gEngfuncs.GetEntityByIndex(i);
 		const int team = g_PlayerExtraInfo[i].teamnumber;
-		if( !IsPlayingTeam( team ))
-			continue; // spectators / unassigned
-
-		const bool friendly = ( team == localTeam );
-		if( friendly && !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates"))
+		if( !ent || !ent->player || i == local->index || !IsPlayingTeam(team) ||
+			ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW) ||
+			g_PlayerExtraInfo[i].dead ||
+			(team == localTeam && !gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates")) ) {
+			last.valid = false;
 			continue;
-
+		}
+		const float now = gEngfuncs.GetClientTime();
+		const int msg = ent->curstate.messagenum;
+		const bool stale = msg < local->curstate.messagenum;
+		if( stale && !last.recent(now,team,msg) ) {
+			last.valid = false;
+			continue;
+		}
+		if( !stale ) {
+			for(int k=0;k<3;++k) last.origin[k]=ent->origin[k];
+			last.team=team; last.time=now; last.message=msg; last.valid=true;
+		}
 		const float limit = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_max_distance");
-		if( limit > 0 ) {
-			float square = 0;
-			for( int axis=0;axis<3;axis++ ) {
-				float delta = (ent->origin[axis]-g_eye[axis])*0.0254f;
-				square += delta*delta;
-			}
-			if( square > limit*limit ) continue;
+		float square=0;
+		for(int k=0;k<3;++k) {
+			float delta=(last.origin[k]-g_eye[k])*0.0254f;
+			square+=delta*delta;
+		}
+		if(limit>0 && square>limit*limit) continue;
+		if(stale) {
+			float sx,sy;
+			if(WorldToScreen2D(last.origin,sx,sy) && sx>=0 && sx<ScreenWidth && sy>=0 && sy<ScreenHeight)
+				QueueLabelPill(labels,labelCount,maxLabels,(int)sx,(int)sy,"LAST SEEN",255,213,145,220,150,70,charH);
+			continue;
 		}
 		const bool ducked = ent->curstate.usehull != 0;
 		const float half = ducked ? 18.0f : 36.0f;

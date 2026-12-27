@@ -245,8 +245,10 @@ so the HUD can reinitialize itself.
 
 bool isLoaded = false;
 
+namespace LegacyHUD { static void ResetHistory(); }
 int DLLEXPORT HUD_VidInit( void )
 {
+	LegacyHUD::ResetHistory();
 	gHUD.VidInit();
 
 	isLoaded = true;
@@ -333,6 +335,7 @@ Called at start and end of demos to restore to "non"HUD state.
 
 void DLLEXPORT HUD_Reset( void )
 {
+	LegacyHUD::ResetHistory();
 	gHUD.Reset();
 }
 
