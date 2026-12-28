@@ -704,6 +704,14 @@ static void ResetHistory() {
 	previousTime=0; previousLocal=previousTeam=0;
 }
 
+// Missing settings use the previous palette when this client runs on an older engine.
+static int PaletteValue(const char *key, int fallback)
+{
+	const auto *var = gEngfuncs.pfnGetCvarPointer ? gEngfuncs.pfnGetCvarPointer(key) : nullptr;
+	return var && var->value >= 0 && var->value <= 0xFFFFFF ? (int)var->value : fallback;
+}
+#define HUD_RGB(v) (((v)>>16)&255), (((v)>>8)&255), ((v)&255)
+
 static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0, const unsigned char *teams=nullptr, const unsigned char *confirmed=nullptr)
 {
 	if( ScreenWidth <= 0 || ScreenHeight <= 0 )
@@ -728,6 +736,15 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 	const bool showEnemy=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_enemies")!=0;
 	const bool showTeam = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates") != 0;
 	const bool preview=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")!=0;
+	const int ctRGB = PaletteValue("z0h1xx3d_esp_color_ct",0x8F92FF);
+	const int tRGB = PaletteValue("z0h1xx3d_esp_color_t",0xC974FF);
+	const int visibleRGB = PaletteValue("z0h1xx3d_esp_color_visible",0x40EE94);
+	const int lineRGB = PaletteValue("z0h1xx3d_esp_color_line",0xFFFFFF);
+	const int nameRGB = PaletteValue("z0h1xx3d_esp_color_name",0xEEF6FF);
+	const int distanceRGB = PaletteValue("z0h1xx3d_esp_color_distance",0xC4DCF8);
+	const int weaponRGB = PaletteValue("z0h1xx3d_esp_color_weapon",0xE9EAF4);
+	const bool highlight = PaletteValue("z0h1xx3d_esp_visible_override",1)!=0;
+	const bool matchLines = PaletteValue("z0h1xx3d_esp_line_match",1)!=0;
 	const bool boxes=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_box")!=0;
 	int boxMode = (int)gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_style");
 	if(boxMode<1 || boxMode>3) boxMode=1;
@@ -818,17 +835,13 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 		if( x + w < 0 || x >= ScreenWidth || y + h < 0 || y >= ScreenHeight )
 			continue;
 
-		// Modern high-contrast palette: T = violet, CT = periwinkle, visible = emerald
-		int r = 201, g = 116, b = 255;
-		if( team == CH_TEAM_CT ) { r = 143; g = 146; b = 255; }
-
-		{
+		int color = team == CH_TEAM_CT ? ctRGB : tRGB;
+		if( highlight && !self ) {
 			float head[3]; GetAimPoint( ent, 0, ducked, head );
-			if( !self && IsVisible( g_eye, head ))
-			{
-				r = 64; g = 238; b = 148;
-			}
+			if( IsVisible( g_eye, head )) color = visibleRGB;
 		}
+		const int r = color>>16, g = (color>>8)&255, b = color&255;
+		const int snap = matchLines ? color : lineRGB;
 
 		counts[8]--; live[i]=1;
 		if(boxes) counts[9]++; else boxMode=0;
@@ -837,7 +850,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 		else if( boxMode == 3 ) DrawRoundedBox( x, y, w, h, r, g, b );
 
 		if( gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_lines"))
-			Line( ScreenWidth / 2, ScreenHeight - 1, (int)bx, (int)by, r, g, b, 190 );
+			Line( ScreenWidth / 2, ScreenHeight - 1, (int)bx, (int)by, HUD_RGB(snap), 190 );
 
 		// The engine supplies the skeleton head marker.
 		const int centerX = x + w / 2;
@@ -851,7 +864,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 		{
 			int nameY = y - pillH - pillGap;
 			if( nameY + pillH > 0 && nameY < ScreenHeight )
-				QueueLabelPill( labels, labelCount, maxLabels, centerX, nameY, name, 238, 246, 255, r, g, b, charH );
+				QueueLabelPill( labels, labelCount, maxLabels, centerX, nameY, name, HUD_RGB(nameRGB), r, g, b, charH );
 		}
 
 		int below = y + h + pillGap;
@@ -865,7 +878,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 			char buf[16];
 			snprintf( buf, sizeof( buf ), "%dm", meters );
 			if( below + pillH > 0 && below < ScreenHeight )
-				QueueLabelPill( labels, labelCount, maxLabels, centerX, below, buf, 196, 220, 248, 92, 148, 212, charH );
+				QueueLabelPill( labels, labelCount, maxLabels, centerX, below, buf, HUD_RGB(distanceRGB), 92, 148, 212, charH );
 			below += pillH + 2;
 		}
 
@@ -883,7 +896,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 					if(!strncmp(base,"p_",2)) base+=2;
 					char title[32];
 					snprintf(title,sizeof(title),"%.*s",(int)strcspn(base,"."),base);
-					QueueLabelPill(labels,labelCount,maxLabels,centerX,below,title,233,234,244,r,g,b,charH);
+					QueueLabelPill(labels,labelCount,maxLabels,centerX,below,title,HUD_RGB(weaponRGB),r,g,b,charH);
 				}
 			}
 		}
@@ -898,6 +911,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 	}
 }
 
+#undef HUD_RGB
 }
 extern "C" void DLLEXPORT HUD_DrawLegacyESP(const float *eye)
 {
