@@ -704,7 +704,7 @@ static void ResetHistory() {
 	previousTime=0; previousLocal=previousTeam=0;
 }
 
-static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0, const unsigned char *teams=nullptr)
+static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0, const unsigned char *teams=nullptr, const unsigned char *confirmed=nullptr)
 {
 	if( ScreenWidth <= 0 || ScreenHeight <= 0 )
 		return;
@@ -750,16 +750,19 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 		const int team=teams ? teams[i] : g_PlayerExtraInfo[i].teamnumber;
 		int reject=0;
 		if(!ent || !ent->player || ent->index!=i || !ent->model || !ent->curstate.modelindex) reject=1;
-		// Treat a conflicting spectator bit as ambiguous only for a current,
-		// solid walking model independently identified as alive by the HUD.
 		else if((ent->curstate.effects & EF_NODRAW) ||
-			(ent->curstate.spectator && !(teams && ent->curstate.messagenum==frame &&
-			 ent->curstate.movetype==MOVETYPE_WALK && ent->curstate.solid!=SOLID_NOT &&
-			 IsPlayingTeam(g_PlayerExtraInfo[i].teamnumber) && !g_PlayerExtraInfo[i].dead)) ||
 			(local->curstate.iuser1==4 && local->curstate.iuser2==i)) reject=3;
 		else if(g_PlayerExtraInfo[i].dead) reject=4;
-		else if(!IsPlayingTeam(team)) reject=5;
-		else if(!self && !(team==localTeam ? showTeam : showEnemy)) reject=6;
+		else if(ent->curstate.spectator) {
+			// V2 GoldSrc requires a live HUD slot and a matching rendered pose.
+			// V1 and native Xash retain their original walking-player check.
+			const bool current = teams && ent->curstate.messagenum==frame;
+			const bool body = confirmed ? confirmed[i]!=0 :
+				(ent->curstate.movetype==MOVETYPE_WALK && ent->curstate.solid!=SOLID_NOT);
+			if(!current || !body || !IsPlayingTeam(g_PlayerExtraInfo[i].teamnumber)) reject=3;
+		}
+		if(!reject && !IsPlayingTeam(team)) reject=5;
+		if(!reject && !self && !(team==localTeam ? showTeam : showEnemy)) reject=6;
 		if(reject) { counts[reject]++; last.valid=false; continue; }
 
 		const int msg=ent->curstate.messagenum;
@@ -917,4 +920,13 @@ extern "C" void DLLEXPORT HUD_DrawOverlayFrameV1(const float *eye,unsigned char 
 	if(!eye || !live || !counts || !teams || capacity<=0 || !frame) return;
 	memcpy(LegacyHUD::g_eye,eye,sizeof(LegacyHUD::g_eye));
 	LegacyHUD::DrawESP(live,capacity,counts,frame,teams);
+}
+
+// One-based slots. A null confirmation array selects the native Xash rules.
+extern "C" void DLLEXPORT HUD_DrawOverlayFrameV2(const float *eye,unsigned char *live,
+	int capacity,int *counts,int frame,const unsigned char *teams,const unsigned char *confirmed)
+{
+	if(!eye || !live || !counts || !teams || capacity<=0 || !frame) return;
+	memcpy(LegacyHUD::g_eye,eye,sizeof(LegacyHUD::g_eye));
+	LegacyHUD::DrawESP(live,capacity,counts,frame,teams,confirmed);
 }
