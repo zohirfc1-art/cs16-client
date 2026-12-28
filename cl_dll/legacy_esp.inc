@@ -750,7 +750,12 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 		const int team=teams ? teams[i] : g_PlayerExtraInfo[i].teamnumber;
 		int reject=0;
 		if(!ent || !ent->player || ent->index!=i || !ent->model || !ent->curstate.modelindex) reject=1;
-		else if(ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW) ||
+		// Treat a conflicting spectator bit as ambiguous only for a current,
+		// solid walking model independently identified as alive by the HUD.
+		else if((ent->curstate.effects & EF_NODRAW) ||
+			(ent->curstate.spectator && !(teams && ent->curstate.messagenum==frame &&
+			 ent->curstate.movetype==MOVETYPE_WALK && ent->curstate.solid!=SOLID_NOT &&
+			 IsPlayingTeam(g_PlayerExtraInfo[i].teamnumber) && !g_PlayerExtraInfo[i].dead)) ||
 			(local->curstate.iuser1==4 && local->curstate.iuser2==i)) reject=3;
 		else if(g_PlayerExtraInfo[i].dead) reject=4;
 		else if(!IsPlayingTeam(team)) reject=5;
