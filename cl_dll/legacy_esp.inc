@@ -704,7 +704,7 @@ static void ResetHistory() {
 	previousTime=0; previousLocal=previousTeam=0;
 }
 
-static void DrawESP(unsigned char *live, int capacity, int *counts)
+static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0, const unsigned char *teams=nullptr)
 {
 	if( ScreenWidth <= 0 || ScreenHeight <= 0 )
 		return;
@@ -713,7 +713,8 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 	if( !local )
 		return;
 
-	const int localTeam = LocalTeam( local );
+	if( !live || !counts || local->index < 1 || local->index > MAX_PLAYERS || local->index > capacity ) return;
+	const int localTeam = teams ? teams[local->index] : LocalTeam( local );
 	int maxClients = gEngfuncs.GetMaxClients();
 	if(maxClients > capacity) maxClients = capacity;
 	const float now = gEngfuncs.GetClientTime();
@@ -746,7 +747,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 		const bool self=i==local->index;
 		if(self && !preview) { last.valid=false; continue; }
 		cl_entity_t *ent=gEngfuncs.GetEntityByIndex(i);
-		const int team=g_PlayerExtraInfo[i].teamnumber;
+		const int team=teams ? teams[i] : g_PlayerExtraInfo[i].teamnumber;
 		int reject=0;
 		if(!ent || !ent->player || ent->index!=i || !ent->model || !ent->curstate.modelindex) reject=1;
 		else if(ent->curstate.spectator || (ent->curstate.effects & EF_NODRAW) ||
@@ -757,7 +758,8 @@ static void DrawESP(unsigned char *live, int capacity, int *counts)
 		if(reject) { counts[reject]++; last.valid=false; continue; }
 
 		const int msg=ent->curstate.messagenum;
-		const bool stale=msg<local->curstate.messagenum || !msg;
+		// The local entity may update independently of the incoming frame.
+		const bool stale=teams ? msg!=frame : msg<local->curstate.messagenum;
 		if(!IsFiniteCoord(ent->origin[0]) || !IsFiniteCoord(ent->origin[1]) ||
 			!IsFiniteCoord(ent->origin[2]) || msg<=0) {
 			counts[1]++; last.valid=false; continue;
@@ -902,4 +904,12 @@ extern "C" void DLLEXPORT HUD_DrawOverlayV8(const float *eye,unsigned char *live
     if(!eye || !live || !counts || capacity<=0) return;
     memcpy(LegacyHUD::g_eye,eye,sizeof(LegacyHUD::g_eye));
     LegacyHUD::DrawESP(live,capacity,counts);
+}
+
+extern "C" void DLLEXPORT HUD_DrawOverlayFrameV1(const float *eye,unsigned char *live,
+	int capacity,int *counts,int frame,const unsigned char *teams)
+{
+	if(!eye || !live || !counts || !teams || capacity<=0 || !frame) return;
+	memcpy(LegacyHUD::g_eye,eye,sizeof(LegacyHUD::g_eye));
+	LegacyHUD::DrawESP(live,capacity,counts,frame,teams);
 }
