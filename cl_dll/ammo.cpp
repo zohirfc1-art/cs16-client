@@ -1597,6 +1597,7 @@ void CHudAmmo::DrawCrosshair( int weaponId )
 
 void CHudAmmo::DrawCrosshair()
 {
+	if( !g_iUser1 && gEngfuncs.pfnGetCvarFloat("v4_rainbow_cross") ) return;
 	if( g_iUser1 && g_iUser1 != OBS_IN_EYE )
 		return;
 
