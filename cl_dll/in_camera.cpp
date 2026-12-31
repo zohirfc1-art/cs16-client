@@ -147,7 +147,7 @@ void DLLEXPORT CAM_Think( void )
 	vec3_t viewangles;
 
 	static bool owned = false;
-	bool requested = (gEngfuncs.pfnGetCvarFloat("z0h1xx3d_thirdperson") || gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")) != 0 && !g_iUser1;
+	bool requested = (gEngfuncs.pfnGetCvarFloat("z0h1xx3d_thirdperson")) != 0 && !g_iUser1;
 	if( requested && !cam_thirdperson )
 	{
 		cam_idealyaw->value = 0;
@@ -377,7 +377,7 @@ void CAM_ToThirdPerson(void)
 	vec3_t viewangles;
 
 #if !defined( _DEBUG )
-	if ( gEngfuncs.GetMaxClients() > 1 && !(gEngfuncs.pfnGetCvarFloat("z0h1xx3d_thirdperson") || gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")) )
+	if ( gEngfuncs.GetMaxClients() > 1 && !(gEngfuncs.pfnGetCvarFloat("z0h1xx3d_thirdperson")) )
 	{
 		// no thirdperson in multiplayer.
 		return;
@@ -568,5 +568,4 @@ int DLLEXPORT CL_IsThirdPerson( void )
 void DLLEXPORT CL_CameraOffset( float *ofs )
 {
 	VectorCopy( cam_ofs, ofs );
-	if(!g_iUser1 && gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")) ofs[2]=118.0f;
 }

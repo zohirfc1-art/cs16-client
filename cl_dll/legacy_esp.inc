@@ -622,7 +622,7 @@ static void DrawRoundedBox( int x, int y, int w, int h, int r, int g, int b )
 
 struct PendingLabel
 {
-	int x, y;
+	int x, y, width;
 	int tr, tg, tb;
 	char text[64];
 };
@@ -630,12 +630,30 @@ struct PendingLabel
 static void QueueLabelPill(
 	PendingLabel *labels, int &labelCount, int maxLabels,
 	int centerX, int y, const char *text,
-	int tr, int tg, int tb, int br, int bg, int bb, int charH )
+	int tr, int tg, int tb, int br, int bg, int bb, int charH, int widthLimit=0 )
 {
 	if( !text || !text[0] || charH <= 0 )
 		return;
 
-	int textW = DrawUtils::HudStringLen( text, 1.0f );
+	char compact[68];
+    if(widthLimit>0){
+        size_t n=0;
+        for(const unsigned char *p=(const unsigned char*)text; *p && n<sizeof(compact)-4; ++p){
+            if(p[0]=='^' && p[1]>='0' && p[1]<='9'){++p;continue;}
+            if(*p>=32 && *p!=92) compact[n++]=*p;
+        }
+        compact[n]=0;
+        if(DrawUtils::HudStringLen(compact,1.0f)>widthLimit){
+            const int dots=DrawUtils::HudStringLen("...",1.0f);
+            while(n && DrawUtils::HudStringLen(compact,1.0f)+dots>widthLimit){
+                do{--n;}while(n && (compact[n]&0xc0)==0x80);
+                compact[n]=0;
+            }
+            memcpy(compact+n,"...",4);
+        }
+        text=compact;
+    }
+    int textW = DrawUtils::HudStringLen( text, 1.0f );
 	if( textW <= 0 )
 		return;
 
@@ -648,14 +666,25 @@ static void QueueLabelPill(
 	if( px + pillW <= 0 || px >= ScreenWidth || y + pillH <= 0 || y >= ScreenHeight )
 		return;
 
-	const float t = g_triActive ? ( 1.0f / g_triScale ) : 1.0f;
-	FillRoundedRect( (float)px, (float)y, (float)pillW, (float)pillH, 4.0f, 8, 14, 24, 162 );
-	StrokeRoundedRect( (float)px, (float)y, (float)pillW, (float)pillH, 4.0f, t, br, bg, bb, 115 );
+	if(labelCount>=maxLabels || pillW>ScreenWidth || pillH>ScreenHeight)return;
+    if(px<0)px=0;
+    if(px>ScreenWidth-pillW)px=ScreenWidth-pillW;
+    if(y<0)y=0;
+    if(y>ScreenHeight-pillH)y=ScreenHeight-pillH;
+    for(int n=0;n<labelCount;++n){
+        const PendingLabel &other=labels[n];
+        int ox=other.x-padX,oy=other.y-padY;
+        if(px<ox+other.width+1 && ox<px+pillW+1 && y<oy+pillH+1 && oy<y+pillH+1)return;
+    }
+    const float t = g_triActive ? ( 1.0f / g_triScale ) : 1.0f;
+    FillRoundedRect( (float)px, (float)y, (float)pillW, (float)pillH, 4.0f, 8, 11, 19, 226 );
+	StrokeRoundedRect( (float)px, (float)y, (float)pillW, (float)pillH, 4.0f, t, br, bg, bb, 75 );
 
 	if( labelCount < maxLabels )
 	{
 		PendingLabel &pl = labels[labelCount++];
-		pl.x = px + padX;
+		pl.width=pillW;
+        pl.x = px + padX;
 		pl.y = y + padY;
 		pl.tr = tr; pl.tg = tg; pl.tb = tb;
 		strncpy( pl.text, text, sizeof( pl.text ) - 1 );
@@ -735,7 +764,6 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 	fillBox=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_fill")!=0;
 	const bool showEnemy=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_enemies")!=0;
 	const bool showTeam = gEngfuncs.pfnGetCvarFloat("z0h1xx3d_esp_teammates") != 0;
-	const bool preview=gEngfuncs.pfnGetCvarFloat("z0h1xx3d_preview")!=0;
 	const int ctRGB = PaletteValue("z0h1xx3d_esp_color_ct",0x8F92FF);
 	const int tRGB = PaletteValue("z0h1xx3d_esp_color_t",0xC974FF);
 	const int visibleRGB = PaletteValue("z0h1xx3d_esp_color_visible",0x40EE94);
@@ -762,7 +790,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 	{
 		Sample &last=history[i];
 		const bool self=i==local->index;
-		if(self && !preview) { last.valid=false; continue; }
+		if(self) { last.valid=false; continue; }
 		cl_entity_t *ent=gEngfuncs.GetEntityByIndex(i);
 		const int team=teams ? teams[i] : g_PlayerExtraInfo[i].teamnumber;
 		int reject=0;
@@ -864,7 +892,7 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 		{
 			int nameY = y - pillH - pillGap;
 			if( nameY + pillH > 0 && nameY < ScreenHeight )
-				QueueLabelPill( labels, labelCount, maxLabels, centerX, nameY, name, HUD_RGB(nameRGB), r, g, b, charH );
+				QueueLabelPill( labels, labelCount, maxLabels, centerX, nameY, name, HUD_RGB(nameRGB), r, g, b, charH, charH*(h<6*charH?6:11) );
 		}
 
 		int below = y + h + pillGap;
@@ -874,9 +902,9 @@ static void DrawESP(unsigned char *live, int capacity, int *counts, int frame=0,
 			float dx = ent->origin[0] - g_eye[0];
 			float dy = ent->origin[1] - g_eye[1];
 			float dz = ent->origin[2] - g_eye[2];
-			int meters = (int)( sqrtf( dx * dx + dy * dy + dz * dz ) * 0.0254f );
+			int meters = (int)( sqrtf( dx * dx + dy * dy + dz * dz ) * 0.0254f + 0.5f );
 			char buf[16];
-			snprintf( buf, sizeof( buf ), "%dm", meters );
+			snprintf( buf, sizeof( buf ), "%d m", meters );
 			if( below + pillH > 0 && below < ScreenHeight )
 				QueueLabelPill( labels, labelCount, maxLabels, centerX, below, buf, HUD_RGB(distanceRGB), 92, 148, 212, charH );
 			below += pillH + 2;
